@@ -1,0 +1,31 @@
+{
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "name": "Run optimizer (pick league)",
+            "type": "debugpy",
+            "request": "launch",
+            "program": "${file}",
+            "console": "integratedTerminal",
+            "args": ["--league", "${input:league}"]
+        },
+        {
+            "name": "Run optimizer (optimized)",
+            "type": "debugpy",
+            "request": "launch",
+            "program": "${workspaceFolder}/scripts/run_optimizer.py",
+            "console": "integratedTerminal",
+            "pythonArgs": ["-O"],
+            "args": ["--league", "${input:league}"]
+        }
+    ],
+    "inputs": [
+        {
+            "id": "league",
+            "type": "pickString",
+            "description": "Select league",
+            "options": ["DISCORD", "TELEGRAM", "YAHOO"],
+            "default": "DISCORD"
+        }
+    ]
+}
