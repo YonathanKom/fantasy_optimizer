@@ -65,6 +65,7 @@ class AddMoveEvaluator(BaseMoveEvaluator):
         playoff_scaling: dict[str, float],
         season_scaling: dict[str, float],
         include_il_players: bool,
+        excluded_matchup_indices: set[int],
         num_workers: int
     ) -> list[dict[str, Any]]:
         """Create batches for parallel processing."""
@@ -82,6 +83,7 @@ class AddMoveEvaluator(BaseMoveEvaluator):
                 'playoff_scaling': playoff_scaling,
                 'season_scaling': season_scaling,
                 'include_il_players': include_il_players,
+                'excluded_matchup_indices': excluded_matchup_indices,
                 'config': self.config
             })
         
@@ -100,6 +102,7 @@ class AddMoveEvaluator(BaseMoveEvaluator):
             batch_data['opp_season_stats'],
             batch_data['playoff_scaling'],
             batch_data['season_scaling'],
+            batch_data['excluded_matchup_indices']
         )
         
         moves = []
@@ -123,7 +126,8 @@ class AddMoveEvaluator(BaseMoveEvaluator):
             season_diff = metrics['season_prob'] - baseline['season_prob']
             
             # Only consider if doesn't worsen positions significantly
-            if metrics['playoff_deficiency'] > baseline['playoff_deficiency']:
+            if (metrics['playoff_deficiency'] > baseline['playoff_deficiency'] or
+                (playoff_diff == 0 and metrics['season_deficiency'] > baseline['season_deficiency'])):
                 continue
             
             moves.append({
@@ -155,6 +159,7 @@ class DropMoveEvaluator(BaseMoveEvaluator):
         playoff_scaling: dict[str, float],
         season_scaling: dict[str, float],
         include_il_players: bool,
+        excluded_matchup_indices: set[int],
         num_workers: int
     ) -> list[dict[str, Any]]:
         """Create batches for parallel processing."""
@@ -172,6 +177,7 @@ class DropMoveEvaluator(BaseMoveEvaluator):
                 'playoff_scaling': playoff_scaling,
                 'season_scaling': season_scaling,
                 'include_il_players': include_il_players,
+                'excluded_matchup_indices': excluded_matchup_indices,
                 'config': self.config
             })
         
@@ -189,7 +195,8 @@ class DropMoveEvaluator(BaseMoveEvaluator):
             batch_data['opp_playoff_stats'],
             batch_data['opp_season_stats'],
             batch_data['playoff_scaling'],
-            batch_data['season_scaling']
+            batch_data['season_scaling'],
+            batch_data['excluded_matchup_indices']
         )
         
         moves = []
@@ -240,6 +247,7 @@ class WaiverSwapEvaluator(BaseMoveEvaluator):
         playoff_scaling: dict[str, float],
         season_scaling: dict[str, float],
         include_il_players: bool,
+        excluded_matchup_indices: set[int],
         num_workers: int
     ) -> list[dict[str, Any]]:
         """Create batches of (drop, add) combinations for parallel processing."""
@@ -266,6 +274,7 @@ class WaiverSwapEvaluator(BaseMoveEvaluator):
                 'playoff_scaling': playoff_scaling,
                 'season_scaling': season_scaling,
                 'include_il_players': include_il_players,
+                'excluded_matchup_indices': excluded_matchup_indices,
                 'config': self.config
             })
         
@@ -285,7 +294,8 @@ class WaiverSwapEvaluator(BaseMoveEvaluator):
             batch_data['opp_playoff_stats'],
             batch_data['opp_season_stats'],
             batch_data['playoff_scaling'],
-            batch_data['season_scaling']
+            batch_data['season_scaling'],
+            batch_data['excluded_matchup_indices']
         )
         
         # Build dominance cache for this batch
@@ -341,14 +351,14 @@ class WaiverSwapEvaluator(BaseMoveEvaluator):
                     if playoff_diff < 0:
                         dominance_cache.mark_failed(add_player)
                     continue
+
+                season_diff = metrics['season_prob'] - baseline['season_prob']
                 
                 if playoff_diff == 0:                    
                     if metrics['season_deficiency'] > baseline['season_deficiency']:
-                        if metrics['season_prob'] - baseline['season_prob'] <= 0:
+                        if season_diff <= 0:
                             dominance_cache.mark_failed(add_player)
                         continue
-                    
-                season_diff = metrics['season_prob'] - baseline['season_prob']
                 
                 # Check if this swap improves anything
                 if playoff_diff > 0 or (playoff_diff == 0 and season_diff > 0):
@@ -388,6 +398,7 @@ class TradeEvaluator(BaseMoveEvaluator):
         playoff_scaling: dict[str, float],
         season_scaling: dict[str, float],
         offered_trades: set[tuple[str, str]],
+        excluded_matchup_indices: set[int],
         num_workers: int,
         league_mode: str
     ) -> list[dict[str, Any]]:
@@ -428,6 +439,7 @@ class TradeEvaluator(BaseMoveEvaluator):
                 'opp_season_stats': opp_season_stats,
                 'playoff_scaling': playoff_scaling,
                 'season_scaling': season_scaling,
+                'excluded_matchup_indices': excluded_matchup_indices,
                 'config': self.config
             })
         
@@ -446,7 +458,8 @@ class TradeEvaluator(BaseMoveEvaluator):
             batch_data['opp_playoff_stats'],
             batch_data['opp_season_stats'],
             batch_data['playoff_scaling'],
-            batch_data['season_scaling']
+            batch_data['season_scaling'],
+            batch_data['excluded_matchup_indices']
         )
         
         # Build dominance cache
@@ -495,13 +508,17 @@ class TradeEvaluator(BaseMoveEvaluator):
                 
                 # Check position constraint
                 if metrics['playoff_deficiency'] > baseline['playoff_deficiency']:
+                    if playoff_diff < 0:
+                        dominance_cache.mark_failed(opp_player)
                     continue
+
+                season_diff = metrics['season_prob'] - baseline['season_prob']
                 
                 if playoff_diff == 0:                    
                     if metrics['season_deficiency'] > baseline['season_deficiency']:
+                        if season_diff <= 0:
+                            dominance_cache.mark_failed(opp_player)
                         continue
-                    
-                season_diff = metrics['season_prob'] - baseline['season_prob']
                 
                 # Only recommend if improves at least one metric
                 if playoff_diff > 0 or (playoff_diff == 0 and season_diff > 0):

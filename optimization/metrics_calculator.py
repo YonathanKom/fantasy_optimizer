@@ -25,7 +25,8 @@ class MetricsCalculator:
         opp_playoff_stats: list[dict[str, float]],
         opp_season_stats: list[dict[str, float]],
         playoff_scaling: dict[str, float],
-        season_scaling: dict[str, float]
+        season_scaling: dict[str, float],
+        excluded_matchup_indices: set[int]
     ):
         """
         Initialize the metrics calculator.
@@ -36,12 +37,14 @@ class MetricsCalculator:
             opp_season_stats: Opponent season statistics
             playoff_scaling: Playoff scaling factors
             season_scaling: Season scaling factors
+            excluded_matchup_indices: Set of opponent indices to exclude from matchup calculations
         """
         self.config = league_config
         self.opp_playoff_stats = opp_playoff_stats
         self.opp_season_stats = opp_season_stats
         self.playoff_scaling = playoff_scaling
         self.season_scaling = season_scaling
+        self.excluded_matchup_indices = excluded_matchup_indices
         
         self.position_analyzer = PositionAnalyzer(league_config)
         self.roster_manager = RosterManager(league_config.active_roster_size)
@@ -72,7 +75,10 @@ class MetricsCalculator:
         )
         
         playoff_prob = self.stat_analyzer.calculate_average_win_probability(
-            playoff_stats, self.opp_playoff_stats, self.playoff_scaling
+            playoff_stats, 
+            self.opp_playoff_stats, 
+            self.playoff_scaling,
+            excluded_indices=self.excluded_matchup_indices
         )
         
         # Use pre-computed deficiency
@@ -88,7 +94,10 @@ class MetricsCalculator:
         )
         
         season_prob = self.stat_analyzer.calculate_average_win_probability(
-            season_stats, self.opp_season_stats, self.season_scaling
+            season_stats, 
+            self.opp_season_stats, 
+            self.season_scaling,
+            excluded_indices=self.excluded_matchup_indices
         )
         
         season_deficiency = self._get_deficiency(season_lineup)

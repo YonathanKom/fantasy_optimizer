@@ -365,7 +365,8 @@ class StatisticalAnalyzer:
         self,
         my_stats: dict[str, float],
         opponent_stats_list: list[dict[str, float]],
-        scaling: dict[str, float]
+        scaling: dict[str, float],
+        excluded_indices: set[int]
     ) -> float:
         """
         Calculate average win probability across multiple opponents.
@@ -374,6 +375,7 @@ class StatisticalAnalyzer:
             my_stats: My team's stats
             opponent_stats_list: List of opponent stat dictionaries
             scaling: League context scaling factors
+            excluded_indices: Set of opponent indices to exclude from calculation
             
         Returns:
             Average win probability
@@ -381,9 +383,22 @@ class StatisticalAnalyzer:
         if not opponent_stats_list:
             return 0.0
         
+        # Filter out excluded opponents
+        if excluded_indices:
+            valid_opponents = [
+                opp_stats for i, opp_stats in enumerate(opponent_stats_list)
+                if i not in excluded_indices
+            ]
+        else:
+            valid_opponents = opponent_stats_list
+
+        if not valid_opponents:
+            logger.warning("No valid opponents after filtering, returning 0.0")
+            return 0.0
+        
         probabilities = [
             self.calculate_matchup_probability(my_stats, opp_stats, scaling)[0]
-            for opp_stats in opponent_stats_list
+            for opp_stats in valid_opponents
         ]
         
         return sum(probabilities) / len(probabilities)

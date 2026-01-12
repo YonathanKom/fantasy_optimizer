@@ -71,7 +71,7 @@ class FantasyOptimizer:
             playoff_scaling: Statistical scaling factors for playoffs
             season_scaling: Statistical scaling factors for season
             include_il_players: Whether to consider IL players in evaluations
-            **kwargs: Additional parameters (ignored_teams, offered_trades, etc.)
+            **kwargs: Additional parameters (ignored_teams, offered_trades, ignore_matchup_teams, etc.)
             
         Returns:
             List of move dictionaries sorted by win probability improvement
@@ -80,6 +80,14 @@ class FantasyOptimizer:
         logger.info("Starting parallel roster optimization")
         logger.info(f"Include IL players: {include_il_players}")
         logger.info("=" * 60)
+
+        # Build excluded matchup indices
+        ignore_matchup_teams = kwargs.get('ignore_matchup_teams', set())
+        excluded_matchup_indices = self._build_excluded_indices(opponents, ignore_matchup_teams)
+
+        if excluded_matchup_indices:
+            excluded_teams = [list(opponents.keys())[i] for i in excluded_matchup_indices]
+            logger.info(f"Excluding {len(excluded_matchup_indices)} teams from matchup calculations: {excluded_teams}")
         
         # Get opponent stats
         opp_playoff_stats = [
@@ -99,7 +107,7 @@ class FantasyOptimizer:
         # Calculate baseline metrics
         baseline_result = self._calculate_baseline_metrics(
             my_roster, opp_playoff_stats, opp_season_stats,
-            playoff_scaling, season_scaling
+            playoff_scaling, season_scaling, excluded_matchup_indices
         )
         
         logger.info(f"Baseline playoff deficiency: {baseline_result['playoff_deficiency']}")
@@ -125,7 +133,7 @@ class FantasyOptimizer:
                 my_roster, free_agents, baseline_result,
                 opp_playoff_stats, opp_season_stats,
                 playoff_scaling, season_scaling,
-                include_il_players
+                include_il_players, excluded_matchup_indices
             )
         
         elif roster_size > target_size:
@@ -134,7 +142,7 @@ class FantasyOptimizer:
                 my_roster, baseline_result,
                 opp_playoff_stats, opp_season_stats,
                 playoff_scaling, season_scaling,
-                include_il_players
+                include_il_players, excluded_matchup_indices
             )
         
         else:
@@ -142,7 +150,7 @@ class FantasyOptimizer:
             moves = self._evaluate_swaps_and_trades_parallel(
                 my_roster, free_agents, opponents,
                 baseline_result, playoff_scaling, season_scaling,
-                include_il_players, **kwargs
+                include_il_players, excluded_matchup_indices, **kwargs
             )
         
         # Sort by playoff diff first, then season diff
@@ -153,13 +161,36 @@ class FantasyOptimizer:
         
         return moves
     
+    def _build_excluded_indices(
+        self,
+        opponents: dict[str, Roster],
+        ignore_matchup_teams: set[str]
+    ) -> set[int]:
+        """
+        Build set of opponent indices to exclude from matchup calculations.
+        
+        Args:
+            opponents: Dictionary of opponent rosters
+            ignore_matchup_teams: Set of team names to exclude
+            
+        Returns:
+            Set of indices to exclude
+        """
+        excluded_indices = set()
+        for i, owner in enumerate(opponents.keys()):
+            if owner in ignore_matchup_teams:
+                excluded_indices.add(i)
+        
+        return excluded_indices
+
     def _calculate_baseline_metrics(
         self,
         my_roster: Roster,
         opp_playoff_stats: list[dict[str, float]],
         opp_season_stats: list[dict[str, float]],
         playoff_scaling: dict[str, float],
-        season_scaling: dict[str, float]
+        season_scaling: dict[str, float],
+        excluded_matchup_indices: set[int]
     ) -> dict[str, Any]:
         """Calculate baseline metrics including optimal lineup and deficiency."""
         # Get optimal playoff lineup and stats
@@ -173,7 +204,10 @@ class FantasyOptimizer:
         )
         
         playoff_prob = self.stat_analyzer.calculate_average_win_probability(
-            playoff_stats, opp_playoff_stats, playoff_scaling
+            playoff_stats, 
+            opp_playoff_stats, 
+            playoff_scaling,
+            excluded_indices=excluded_matchup_indices
         )
         
         playoff_deficiency = self.position_analyzer.calculate_deficiency(
@@ -191,7 +225,10 @@ class FantasyOptimizer:
         )
         
         season_prob = self.stat_analyzer.calculate_average_win_probability(
-            season_stats, opp_season_stats, season_scaling
+            season_stats, 
+            opp_season_stats, 
+            season_scaling,
+            excluded_indices=excluded_matchup_indices
         )
         
         season_deficiency = self.position_analyzer.calculate_deficiency(
@@ -216,7 +253,8 @@ class FantasyOptimizer:
         opp_season_stats: list[dict[str, float]],
         playoff_scaling: dict[str, float],
         season_scaling: dict[str, float],
-        include_il_players: bool
+        include_il_players: bool,
+        excluded_matchup_indices: set[int]
     ) -> list[dict[str, Any]]:
         """Evaluate pure add moves in parallel."""
         logger.info(f"Evaluating {len(free_agents)} free agents in parallel...")
@@ -230,7 +268,7 @@ class FantasyOptimizer:
                     roster, free_agents, baseline,
                     opp_playoff_stats, opp_season_stats,
                     playoff_scaling, season_scaling,
-                    include_il_players,
+                    include_il_players, excluded_matchup_indices,
                     self.max_workers
                 ),
                 chunksize=1
@@ -252,7 +290,8 @@ class FantasyOptimizer:
         opp_season_stats: list[dict[str, float]],
         playoff_scaling: dict[str, float],
         season_scaling: dict[str, float],
-        include_il_players: bool
+        include_il_players: bool,
+        excluded_matchup_indices: set[int]
     ) -> list[dict[str, Any]]:
         """Evaluate pure drop moves in parallel."""
         eligible_players = roster.all_players
@@ -268,7 +307,7 @@ class FantasyOptimizer:
                     roster, list(eligible_players), baseline,
                     opp_playoff_stats, opp_season_stats,
                     playoff_scaling, season_scaling,
-                    include_il_players,
+                    include_il_players, excluded_matchup_indices,
                     self.max_workers
                 ),
                 chunksize=1
@@ -291,6 +330,7 @@ class FantasyOptimizer:
         playoff_scaling: dict[str, float],
         season_scaling: dict[str, float],
         include_il_players: bool,
+        excluded_matchup_indices: set[int],
         **kwargs: Any
     ) -> list[dict[str, Any]]:
         """Evaluate waiver swaps and trade proposals in parallel."""
@@ -320,19 +360,21 @@ class FantasyOptimizer:
             roster, free_agents, baseline,
             opp_playoff_stats, opp_season_stats,
             playoff_scaling, season_scaling,
-            include_il_players
+            include_il_players, excluded_matchup_indices
         )
         moves.extend(waiver_moves)
         
         # 2. TRADES (parallel)
-        logger.info("Evaluating trade scenarios in parallel...")
-        trade_moves = self._evaluate_trades_parallel(
-            roster, opponents, baseline,
-            opp_playoff_stats, opp_season_stats,
-            playoff_scaling, season_scaling,
-            ignored_teams, offered_trades,
-        )
-        moves.extend(trade_moves)
+        if not self.config.after_trade_deadline:
+            logger.info("Evaluating trade scenarios in parallel...")
+            trade_moves = self._evaluate_trades_parallel(
+                roster, opponents, baseline,
+                opp_playoff_stats, opp_season_stats,
+                playoff_scaling, season_scaling,
+                ignored_teams, offered_trades,
+                excluded_matchup_indices
+            )
+            moves.extend(trade_moves)
 
         moves.sort(key=lambda x: x.get('Value_Delta', 0))
         logger.info(f"Found {len(moves)} total swap/trade opportunities")
@@ -347,7 +389,8 @@ class FantasyOptimizer:
         opp_season_stats: list[dict[str, float]],
         playoff_scaling: dict[str, float],
         season_scaling: dict[str, float],
-        include_il_players: bool
+        include_il_players: bool,
+        excluded_matchup_indices: set[int]
     ) -> list[dict[str, Any]]:
         """Evaluate waiver wire swaps in parallel."""
         num_teams = len(opp_season_stats) + 1
@@ -370,7 +413,7 @@ class FantasyOptimizer:
                     roster, droppable, free_agents, baseline,
                     opp_playoff_stats, opp_season_stats,
                     playoff_scaling, season_scaling,
-                    include_il_players,
+                    include_il_players, excluded_matchup_indices,
                     self.max_workers
                 ),
                 chunksize=1
@@ -401,6 +444,7 @@ class FantasyOptimizer:
         season_scaling: dict[str, float],
         ignored_teams: set[str],
         offered_trades: set[tuple[str, str]],
+        excluded_matchup_indices: set[int]
     ) -> list[dict[str, Any]]:
         """Evaluate trade proposals in parallel."""
         num_teams = len(opponents) + 1
@@ -432,7 +476,7 @@ class FantasyOptimizer:
                     roster, valuable_players, tradeable, baseline,
                     opp_playoff_stats, opp_season_stats,
                     playoff_scaling, season_scaling,
-                    offered_trades, self.max_workers,
+                    offered_trades, excluded_matchup_indices, self.max_workers,
                     self.config.league_mode
                 ),
                 chunksize=1

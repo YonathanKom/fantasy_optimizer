@@ -486,6 +486,7 @@ def main() -> int:
         
         # Parse additional settings
         ignored_teams = set(teams_data.get('ignore_teams', []) or [])
+        ignore_matchup_teams = set(teams_data.get('ignore_matchup_teams', []) or [])
         offered_trades = parse_offered_trades(teams_data.get('offered_trades', []))
         
         print("\n" + "=" * 80)
@@ -519,6 +520,7 @@ def main() -> int:
             playoff_scaling=playoff_scaling,
             season_scaling=season_scaling,
             ignored_teams=ignored_teams,
+            ignore_matchup_teams=ignore_matchup_teams,
             offered_trades=offered_trades
         )
         

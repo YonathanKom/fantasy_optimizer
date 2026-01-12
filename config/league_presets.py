@@ -34,6 +34,7 @@ class LeagueConfig:
     
     # Playoff configuration
     playoff_weeks: tuple[int, ...] = (19, 20, 21)
+    after_trade_deadline: bool = False
     
     # Statistical categories (from constants)
     all_categories: ClassVar[tuple[str, ...]] = ALL_CATEGORIES
