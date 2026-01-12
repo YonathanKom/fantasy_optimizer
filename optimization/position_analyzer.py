@@ -98,52 +98,71 @@ class PositionAnalyzer:
         return final_constraints
     
     def calculate_deficiency(
-        self,
-        roster: Iterable[Player],
-        lineup_size: int = 10
-    ) -> int:
-        """
-        Calculate position deficiency for a specific lineup.
-        
-        This method computes the Hall's defect (minimum unfillable slots)
-        for the given roster. Results are cached for performance.
-        
-        Args:
-            roster: Players to analyze (should be the optimal lineup)
-            lineup_size: Target lineup size (default 10)
+            self,
+            roster: Iterable[Player],
+            lineup_size: int = 10
+        ) -> int:
+            """
+            Calculate total position deficiency summed over all possible lineups.
             
-        Returns:
-            Deficiency score (0 = perfectly fillable lineup)
-        """
-        # Extract position sets from players and create hashable key
-        roster_list = list(roster)
-        position_sets = []
-        
-        for player in roster_list:
-            position_set = player.positions
-            if position_set:
-                position_sets.append(frozenset(position_set))
-        
-        if not position_sets:
-            logger.warning("No players with valid positions")
-            return 0
-        
-        # Create cache key from sorted position sets
-        cache_key = tuple(sorted(position_sets))
-        
-        # Check cache first
-        if cache_key in self._deficiency_cache:
-            return self._deficiency_cache[cache_key]
-        
-        # Calculate deficiency using Hall's theorem
-        deficiency = self._calculate_halls_defect(tuple(position_sets))
-        
-        # Cache the result
-        self._deficiency_cache[cache_key] = deficiency
-        
-        logger.debug(f"Position deficiency: {deficiency} (cached: {len(self._deficiency_cache)} entries)")
-        
-        return deficiency
+            This method computes the sum of Hall's defects across all possible
+            combinations of lineup_size players from the roster. Results are cached
+            for performance.
+            
+            Args:
+                roster: Players to analyze
+                lineup_size: Target lineup size (default 10)
+                
+            Returns:
+                Total deficiency score summed across all combinations
+            """
+            roster_list = list(roster)
+            
+            # Create cache key from the full roster
+            roster_position_sets = []
+            for player in roster_list:
+                position_set = player.positions
+                if position_set:
+                    roster_position_sets.append(frozenset(position_set))
+            
+            if not roster_position_sets:
+                logger.warning("No players with valid positions")
+                return 0
+            
+            # Cache key includes roster AND lineup_size
+            cache_key = tuple(sorted(roster_position_sets))
+            
+            # Check cache first
+            if cache_key in self._deficiency_cache:
+                return self._deficiency_cache[cache_key]
+            
+            # Calculate sum of deficiencies over all combinations
+            total_deficiency = 0
+            num_combinations = 0
+            
+            # Generate all combinations of lineup_size players
+            for combo_indices in combinations(range(len(roster_list)), lineup_size):
+                # Extract position sets for this combination
+                combo_position_sets = tuple(
+                    roster_position_sets[i] for i in combo_indices 
+                    if i < len(roster_position_sets)
+                )
+                
+                if combo_position_sets:
+                    # Calculate deficiency for this specific combination
+                    deficiency = self._calculate_halls_defect(combo_position_sets)
+                    total_deficiency += deficiency
+                    num_combinations += 1
+            
+            # Cache the result
+            self._deficiency_cache[cache_key] = total_deficiency
+            
+            logger.debug(
+                f"Total deficiency: {total_deficiency} across {num_combinations} combinations "
+                f"(cached: {len(self._deficiency_cache)} entries)"
+            )
+            
+            return total_deficiency
     
     def _calculate_halls_defect(
         self,

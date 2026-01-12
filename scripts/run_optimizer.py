@@ -20,7 +20,7 @@ from config.league_presets import LeagueType, get_league_config
 from config.settings import settings
 from models.player import Player, PlayerStats
 from models.roster import Roster
-from optimization.optimizer import FantasyOptimizer
+from optimization.optimizer_parallel import FantasyOptimizer
 from services.projection_calculator import ProjectionCalculator
 from reports.matchup_reporter import MatchupReporter
 from services.statistical_analyzer import StatisticalAnalyzer
@@ -117,7 +117,8 @@ def create_player_stats(row: pd.Series) -> PlayerStats:
 def build_player_lookup(
     avg_df: pd.DataFrame,
     playoff_df: pd.DataFrame, 
-    season_df: pd.DataFrame
+    season_df: pd.DataFrame,
+    league_mode: str
 ) -> dict[str, Player]:
     """Convert DataFrames to Player object lookup."""
     logger.info("Building player lookup dictionary...")
@@ -142,6 +143,9 @@ def build_player_lookup(
             season_stats = create_player_stats(season_map.loc[name_lower]) # type: ignore
         else:
             season_stats = PlayerStats()
+
+        positions = str(row.get('Yahoo_Pos', '')) if league_mode == 'YAHOO' else str(row.get('9Cat_Pos', ''))
+        positions = {p.strip() for p in positions.split(',') if p.strip()}
         
         # Create Player
         player = Player(
@@ -149,8 +153,7 @@ def build_player_lookup(
             normalized_name=name_lower,
             team=str(row.get('Team', '')),
             injury_status=str(row.get('Status', '')),
-            yahoo_pos=str(row.get('Yahoo_Pos', '')),
-            ninecat_pos=str(row.get('9Cat_Pos', '')),
+            positions=positions,
             yahoo_rank=int(row['Yahoo_Rank']) if pd.notna(row.get('Yahoo_Rank')) else None,
             ninecat_rank=int(row['9Cat_Rank']) if pd.notna(row.get('9Cat_Rank')) else None,
             value_rank=int(row['Rank']) if pd.notna(row.get('Rank')) else None,
@@ -392,6 +395,7 @@ def main() -> int:
         team_schedule = (
             schedule_df
             .pivot(index="Team", columns="Week", values="Games_Count")
+            .fillna(0)
             .astype(int)
             .to_dict(orient="index")
         )
@@ -401,9 +405,6 @@ def main() -> int:
 
         season_df = avg_df.copy()
         calculator.apply_season_adjustments(season_df, team_schedule, league_config.playoff_weeks) # type: ignore
-        
-        # Build initial lookup (without Z-scores)
-        player_lookup = build_player_lookup(avg_df, playoff_df, season_df)
         
         # Calculate league context and Z-scores
         logger.info("Calculating league context...")
@@ -420,7 +421,7 @@ def main() -> int:
         season_df = analyzer.calculate_z_scores(season_df, num_teams, is_playoff_mode=True)
         
         # Rebuild player lookup with updated Z-scores
-        player_lookup = build_player_lookup(avg_df, playoff_df, season_df)
+        player_lookup = build_player_lookup(avg_df, playoff_df, season_df, league_config.league_mode)
         
         # Build rosters - track missing players
         logger.info("Building rosters...")

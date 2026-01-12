@@ -1,7 +1,7 @@
 """Player data models."""
 
 from dataclasses import dataclass, field
-from typing import Optional
+from typing import Optional, Dict
 
 
 @dataclass
@@ -71,8 +71,7 @@ class Player:
     injury_status: str = ""
     
     # Positions
-    yahoo_pos: str = ""
-    ninecat_pos: str = ""
+    positions: set = field(default_factory=set)
     
     # Rankings
     yahoo_rank: Optional[int] = None
@@ -93,12 +92,6 @@ class Player:
     def is_injured(self) -> bool:
         """Check if player is currently injured."""
         return self.injury_status == "INJ"
-    
-    @property
-    def positions(self) -> set[str]:
-        """Get all eligible positions for this player."""
-        pos_str = self.ninecat_pos or self.yahoo_pos or ""
-        return {p.strip() for p in pos_str.split(',') if p.strip()}
     
     @property
     def player_value(self) -> float:
