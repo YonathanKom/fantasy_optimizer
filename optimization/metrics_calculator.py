@@ -67,11 +67,11 @@ class MetricsCalculator:
         # Playoff metrics
         playoff_stats, playoff_lineup = self.roster_manager.get_optimal_lineup_stats(
             proposed_roster.all_players,
+            self.excluded_matchup_indices,
             limit_to_active=True,
             use_playoff=True,
             opponent_stats_list=self.opp_playoff_stats,
             scaling=self.playoff_scaling,
-            stat_analyzer=self.stat_analyzer
         )
         
         playoff_prob = self.stat_analyzer.calculate_average_win_probability(
@@ -86,11 +86,11 @@ class MetricsCalculator:
         
         season_stats, season_lineup = self.roster_manager.get_optimal_lineup_stats(
             proposed_roster.all_players,
+            self.excluded_matchup_indices,
             limit_to_active=True,
             use_playoff=False,
             opponent_stats_list=self.opp_season_stats,
             scaling=self.season_scaling,
-            stat_analyzer=self.stat_analyzer
         )
         
         season_prob = self.stat_analyzer.calculate_average_win_probability(

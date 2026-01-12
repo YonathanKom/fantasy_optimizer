@@ -63,7 +63,6 @@ class MatchupReporter:
             use_playoff=use_playoff,
             opponent_stats_list=opp_stats_list,
             scaling=scaling,
-            stat_analyzer=self.analyzer
         )
         
         # Process all opponents

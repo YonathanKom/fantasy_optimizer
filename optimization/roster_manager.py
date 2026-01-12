@@ -5,6 +5,7 @@ from typing import Iterable, Optional, Any
 
 from models.player import Player
 from models.roster import Roster
+from services.statistical_analyzer import StatisticalAnalyzer
 from utils.logging_config import get_logger
 
 logger = get_logger(__name__)
@@ -21,6 +22,7 @@ class RosterManager:
             active_roster_size: Maximum active roster spots
         """
         self.active_roster_size = active_roster_size
+        self.stat_analyzer = StatisticalAnalyzer()
     
     def process_roster(
         self,
@@ -88,11 +90,11 @@ class RosterManager:
     def get_optimal_lineup_stats(
         self,
         players: Iterable[Player],
+        excluded_matchup_indices: Optional[set[int]] = None,
         limit_to_active: bool = True,
         use_playoff: bool = True,
         opponent_stats_list: Optional[list[dict[str, float]]] = None,
-        scaling: dict[str, float] = {},
-        stat_analyzer: Optional[Any] = None
+        scaling: dict[str, float] = {}
     ) -> tuple[dict[str, float], list[Player]]:
         """
         Calculate stats for optimal lineup.
@@ -136,13 +138,15 @@ class RosterManager:
             stats = self.aggregate_stats(player_list, use_playoff)
             logger.debug(f"All {len(player_list)} players used (no optimization needed)")
             return stats, player_list
+        
+        excluded_matchup_indices = excluded_matchup_indices or set()
                 
         optimal_lineup = self._optimize_lineup_exhaustive(
             player_list,
             opponent_stats_list,
             scaling,
-            stat_analyzer,
-            use_playoff
+            use_playoff,
+            excluded_matchup_indices
         )
         
         stats = self.aggregate_stats(optimal_lineup, use_playoff)
@@ -154,8 +158,8 @@ class RosterManager:
         players: list[Player],
         opponent_stats_list: list[dict[str, float]],
         scaling: dict[str, float],
-        stat_analyzer: Any,
-        use_playoff: bool
+        use_playoff: bool,
+        excluded_matchup_indices: set[int]
     ) -> list[Player]:
         """
         Find optimal lineup by locking the best half and exhaustively 
@@ -196,10 +200,11 @@ class RosterManager:
             lineup = locked_players + list(combo)
             stats = self.aggregate_stats(lineup, use_playoff)
             
-            avg_prob = stat_analyzer.calculate_average_win_probability(
+            avg_prob = self.stat_analyzer.calculate_average_win_probability(
                 stats,
                 opponent_stats_list,
-                scaling
+                scaling,
+                excluded_indices=excluded_matchup_indices
             )
             
             if avg_prob > best_prob:
@@ -208,90 +213,6 @@ class RosterManager:
         
         logger.debug(f"Best win probability: {best_prob:.4f}")
         return best_lineup
-    
-    def _optimize_lineup_heuristic(
-        self,
-        players: list[Player],
-        opponent_stats_list: list[dict[str, float]],
-        scaling: dict[str, float],
-        stat_analyzer: Any,
-        use_playoff: bool
-    ) -> list[Player]:
-        """
-        Find optimal lineup using greedy heuristic with local search.
-        
-        Strategy:
-        1. Start with top N players by value
-        2. Iteratively try swapping each player with bench players
-        3. Keep swap if it improves win probability
-        4. Repeat until no improvement
-        
-        Args:
-            players: Available players
-            opponent_stats_list: Opponent stat dictionaries
-            scaling: League context scaling
-            stat_analyzer: StatisticalAnalyzer instance
-            use_playoff: Whether to use playoff stats
-            
-        Returns:
-            List of players in optimal lineup
-        """
-        # Start with greedy solution
-        sorted_players = sorted(players, key=lambda p: p.player_value, reverse=True)
-        current_lineup = sorted_players[:self.active_roster_size]
-        bench = sorted_players[self.active_roster_size:]
-        
-        current_stats = self.aggregate_stats(current_lineup, use_playoff)
-        current_prob = stat_analyzer.calculate_average_win_probability(
-            current_stats,
-            opponent_stats_list,
-            scaling
-        )
-        
-        logger.info(f"Starting heuristic with win prob: {current_prob:.4f}")
-        
-        improved = True
-        iteration = 0
-        
-        while improved:
-            improved = False
-            iteration += 1
-            logger.debug(f"Heuristic iteration {iteration}")
-            
-            # Try swapping each lineup player with each bench player
-            for i, lineup_player in enumerate(current_lineup):
-                for bench_player in bench:
-                    # Create test lineup
-                    test_lineup = current_lineup.copy()
-                    test_lineup[i] = bench_player
-                    
-                    # Calculate win probability
-                    test_stats = self.aggregate_stats(test_lineup, use_playoff)
-                    test_prob = stat_analyzer.calculate_average_win_probability(
-                        test_stats,
-                        opponent_stats_list,
-                        scaling
-                    )
-                    
-                    # If improvement found, make the swap
-                    if test_prob > current_prob:
-                        logger.debug(
-                            f"Swap improved: {lineup_player.name} -> {bench_player.name} "
-                            f"({current_prob:.4f} -> {test_prob:.4f})"
-                        )
-                        current_lineup[i] = bench_player
-                        bench.remove(bench_player)
-                        bench.append(lineup_player)
-                        current_prob = test_prob
-                        current_stats = test_stats
-                        improved = True
-                        break
-                
-                if improved:
-                    break
-        
-        logger.info(f"Heuristic converged after {iteration} iterations: {current_prob:.4f}")
-        return current_lineup
     
     def aggregate_stats(self, players: Iterable[Player], use_playoff: bool = True) -> dict[str, float]:
         """

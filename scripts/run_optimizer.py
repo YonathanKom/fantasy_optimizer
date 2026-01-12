@@ -330,7 +330,7 @@ def display_results(moves: list[dict], my_roster: Roster) -> None:
         print("Sorted by: Playoff_Diff (primary), Season_Diff (secondary)")
         print("=" * 80)
     
-    print(display_df.to_string(index=False))
+    print(display_df.tail(20).to_string(index=False))
     print("=" * 80)
     
     # Display IL status

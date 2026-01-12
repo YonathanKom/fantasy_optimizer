@@ -92,14 +92,14 @@ class FantasyOptimizer:
         # Get opponent stats
         opp_playoff_stats = [
             self.roster_manager.get_optimal_lineup_stats(
-                opp.all_players, limit_to_active=True, use_playoff=True
+                opp.all_players, excluded_matchup_indices, limit_to_active=True, use_playoff=True
             )[0]
             for opp in opponents.values()
         ]
         
         opp_season_stats = [
             self.roster_manager.get_optimal_lineup_stats(
-                opp.all_players, limit_to_active=True, use_playoff=False
+                opp.all_players, excluded_matchup_indices, limit_to_active=True, use_playoff=False
             )[0]
             for opp in opponents.values()
         ]
@@ -196,11 +196,11 @@ class FantasyOptimizer:
         # Get optimal playoff lineup and stats
         playoff_stats, playoff_lineup = self.roster_manager.get_optimal_lineup_stats(
             my_roster.all_players,
+            excluded_matchup_indices,
             limit_to_active=True,
             use_playoff=True,
             opponent_stats_list=opp_playoff_stats,
             scaling=playoff_scaling,
-            stat_analyzer=self.stat_analyzer
         )
         
         playoff_prob = self.stat_analyzer.calculate_average_win_probability(
@@ -217,11 +217,11 @@ class FantasyOptimizer:
         # Get optimal season lineup and stats
         season_stats, season_lineup = self.roster_manager.get_optimal_lineup_stats(
             my_roster.all_players,
+            excluded_matchup_indices,
             limit_to_active=True,
             use_playoff=False,
             opponent_stats_list=opp_season_stats,
             scaling=season_scaling,
-            stat_analyzer=self.stat_analyzer
         )
         
         season_prob = self.stat_analyzer.calculate_average_win_probability(
@@ -342,14 +342,14 @@ class FantasyOptimizer:
         # Get opponent stats
         opp_playoff_stats = [
             self.roster_manager.get_optimal_lineup_stats(
-                opp.all_players, limit_to_active=True, use_playoff=True
+                opp.all_players, excluded_matchup_indices, limit_to_active=True, use_playoff=True
             )[0]
             for opp in opponents.values()
         ]
         
         opp_season_stats = [
             self.roster_manager.get_optimal_lineup_stats(
-                opp.all_players, limit_to_active=True, use_playoff=False
+                opp.all_players, excluded_matchup_indices, limit_to_active=True, use_playoff=False
             )[0]
             for opp in opponents.values()
         ]
