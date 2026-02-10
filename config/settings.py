@@ -47,6 +47,7 @@ class AppSettings:
         "https://cdn.nba.com/static/json/staticData/scheduleLeagueV2.json"
     )
     NINECAT_API_URL: ClassVar[str] = "https://api.9cat.co.il/nba/players"
+    ESPN_INJURIES_URL: str = "https://www.espn.com/nba/injuries"
     
     # File paths
     alias_file: Path = field(default_factory=lambda: Path(ALIAS_FILE))

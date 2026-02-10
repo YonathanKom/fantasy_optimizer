@@ -10,6 +10,7 @@ from services.data_fetchers.fantasy_pros import FantasyProsMPGFetcher
 from services.data_fetchers.nba_schedule import NBAScheduleFetcher
 from services.data_fetchers.nine_cat import NineCatAPIFetcher
 from services.data_fetchers.yahoo import YahooFantasyScraper
+from services.data_fetchers.espn_injuries import ESPNInjuryFetcher
 from services.name_resolver import PlayerNameResolver
 from services.projection_calculator import ProjectionCalculator
 from utils.file_io import save_csv
@@ -68,6 +69,7 @@ class DARKOPipeline:
             mpg_df = self._fetch_mpg()
             ninecat_df = self._fetch_ninecat()
             yahoo_df = self._fetch_yahoo()
+            espn_injuries_df = self._fetch_espn_injuries()
             
             # Phase 2: Download DARKO data
             logger.info("\n[Phase 2] Downloading DARKO projections...")
@@ -81,13 +83,13 @@ class DARKOPipeline:
             # Phase 4: Name resolution
             logger.info("\n[Phase 4] Resolving player names...")
             master_names = self._resolve_names(
-                yahoo_df, mpg_df, daily_df, talent_df, ninecat_df
+                yahoo_df, mpg_df, daily_df, talent_df, ninecat_df, espn_injuries_df
             )
             
             # Phase 5: Calculate projections
             logger.info("\n[Phase 5] Calculating projections...")
             final_df = self.calculator.merge_data_sources(
-                yahoo_df, mpg_df, daily_df, talent_df, ninecat_df
+                yahoo_df, mpg_df, daily_df, talent_df, ninecat_df, espn_injuries_df
             )
             
             # Optional: Calculate Z-scores
@@ -156,6 +158,16 @@ class DARKOPipeline:
             df['GP'] = pd.to_numeric(df['GP'], errors='coerce').fillna(0)
             
             return df
+        
+    def _fetch_espn_injuries(self) -> pd.DataFrame:
+        """Fetch ESPN injury data."""
+        with ESPNInjuryFetcher(self.settings) as fetcher:
+            df = fetcher.fetch()
+            if not df.empty:
+                df['Player_Clean'] = df['Player'].apply(
+                    self.name_resolver.normalize_name
+                )
+            return df
     
     def _download_darko(self) -> tuple[Path, Path]:
         """Download DARKO projection files."""
@@ -168,7 +180,8 @@ class DARKOPipeline:
         mpg_df: pd.DataFrame,
         daily_df: pd.DataFrame,
         talent_df: pd.DataFrame,
-        ninecat_df: pd.DataFrame
+        ninecat_df: pd.DataFrame,
+        espn_injuries_df: pd.DataFrame
     ) -> set[str]:
         """
         Resolve player name discrepancies across data sources.
@@ -185,6 +198,11 @@ class DARKOPipeline:
         if not ninecat_df.empty:
             self.name_resolver.resolve_mismatches(
                 ninecat_df, master_names, "9CAT API"
+            )
+
+        if not espn_injuries_df.empty:
+            self.name_resolver.resolve_mismatches(
+                espn_injuries_df, master_names, "ESPN Injuries"
             )
         
         if not mpg_df.empty:
@@ -209,7 +227,7 @@ class DARKOPipeline:
     def _export_results(self, df: pd.DataFrame) -> None:
         """Export final projections to CSV."""
         output_columns = [
-            'Player', 'team', 'injury_status', 'Yahoo_Pos', '9Cat_Pos',
+            'Player', 'team', 'injury_status', 'Return_Date', 'Yahoo_Pos', '9Cat_Pos',
             'current_rank', '9Cat_Rank', 'GP', 'MPG',
             'FG%_Proj', 'FGA', 'FT%_Proj', 'FTA',
             '3PM', 'PTS', 'REB', 'AST', 'STL', 'BLK', 'TOV'

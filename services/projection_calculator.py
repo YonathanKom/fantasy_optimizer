@@ -26,7 +26,8 @@ class ProjectionCalculator:
         mpg_df: pd.DataFrame,
         daily_df: pd.DataFrame,
         talent_df: pd.DataFrame,
-        ninecat_df: pd.DataFrame
+        ninecat_df: pd.DataFrame,
+        espn_injuries_df: pd.DataFrame
     ) -> pd.DataFrame:
         """
         Merge all data sources and calculate final projections.
@@ -101,6 +102,13 @@ class ProjectionCalculator:
             on='Player_Clean',
             how='inner'
         )
+
+        if not espn_injuries_df.empty:
+            final_df = final_df.merge(
+                espn_injuries_df[['Player_Clean', 'Return_Date']],
+                on='Player_Clean',
+                how='left'
+            )
         
         logger.info(f"After DARKO merge: {len(final_df)} players")
         
