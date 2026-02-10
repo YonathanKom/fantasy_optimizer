@@ -306,10 +306,6 @@ class RosterManager:
                 if player.is_injured:
                     continue
                 
-                # Skip players below GP threshold
-                if player.games_played < player.games_until_end * 65 / 82:
-                    continue
-                
                 tradeable.append((player, owner))
         
         logger.info(f"Found {len(tradeable)} tradeable players")

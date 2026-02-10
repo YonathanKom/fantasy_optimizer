@@ -230,6 +230,7 @@ class ProjectionCalculator:
         """
         team = row.get('Team')
         gp_remaining = row.get('GP', 0)
+        status = row.get('Status', '')
         
         # Handle missing team data
         if pd.isna(team) or team not in team_schedule:
@@ -242,6 +243,8 @@ class ProjectionCalculator:
             schedule.get(week, 0) for week in playoff_weeks
         )
         
+        total_games = sum(schedule.values())
+        
         # Count games after playoffs
         last_playoff_week = max(playoff_weeks)
         games_after_playoffs = sum(
@@ -250,10 +253,12 @@ class ProjectionCalculator:
         )
         
         # Calculate available games budget
-        relevant_gp = max(0, gp_remaining - games_after_playoffs)
+        ratio_gp = games_during_playoffs * gp_remaining / total_games
+        relevant_gp = max(0, gp_remaining - games_after_playoffs) if status == 'INJ' else ratio_gp
+        result_gp = min(relevant_gp, games_during_playoffs)
         
         # Player can't exceed either limit
-        return min(relevant_gp, games_during_playoffs)
+        return result_gp
     
     def apply_season_adjustments(
         self,
@@ -294,6 +299,7 @@ class ProjectionCalculator:
         """Return (season_gp, games_until_end)."""
         team = row.get('Team')
         gp_remaining = row.get('GP', 0)
+        status = row.get('Status', '')
         
         if pd.isna(team) or team not in team_schedule:
             return 0, 0
@@ -304,8 +310,10 @@ class ProjectionCalculator:
             count for week, count in schedule.items()
             if week > end_week
         )
+        total_games = sum(schedule.values())
         
-        season_gp = min(gp_remaining - games_after_end, games_until_end)
+        ratio_gp = gp_remaining * games_until_end / total_games
+        season_gp = min(gp_remaining - games_after_end, games_until_end) if status == 'INJ' else ratio_gp
 
         return season_gp, games_until_end
 

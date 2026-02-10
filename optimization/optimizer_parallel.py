@@ -396,7 +396,7 @@ class FantasyOptimizer:
         num_teams = len(opp_season_stats) + 1
         trade_threshold = (self.config.active_roster_size * num_teams) / 2
         
-        eligible_players = roster.all_players if include_il_players else roster.active_players
+        eligible_players = roster.active_players
         droppable = [
             p for p in eligible_players
             if p.value_rank and p.value_rank > trade_threshold
@@ -461,7 +461,7 @@ class FantasyOptimizer:
         logger.debug(f"Evaluating {len(tradeable)} tradeable players in parallel")
         
         valuable_players = [
-            p for p in roster.all_players
+            p for p in roster.active_players
             if p.value_rank and p.value_rank <= trade_threshold
         ]
         

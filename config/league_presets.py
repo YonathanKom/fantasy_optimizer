@@ -62,7 +62,8 @@ DISCORD_CONFIG = LeagueConfig(
     teams_file='teams_discord.yaml',
     il_slots=2,
     position_column='9Cat_Pos',
-    playoff_weeks=(19, 20, 21)
+    playoff_weeks=(19, 20, 21),
+    after_trade_deadline=True
 )
 
 TELEGRAM_CONFIG = LeagueConfig(
@@ -70,7 +71,8 @@ TELEGRAM_CONFIG = LeagueConfig(
     teams_file='teams_telegram.yaml',
     il_slots=2,
     position_column='9Cat_Pos',
-    playoff_weeks=(21, 22, 23)
+    playoff_weeks=(21, 22, 23),
+    after_trade_deadline=True
 )
 
 YAHOO_CONFIG = LeagueConfig(
@@ -78,7 +80,8 @@ YAHOO_CONFIG = LeagueConfig(
     teams_file='teams_yahoo.yaml',
     il_slots=3,
     position_column='Yahoo_Pos',
-    playoff_weeks=(21, 22, 23)
+    playoff_weeks=(21, 22, 23),
+    after_trade_deadline=True
 )
 
 # Registry of all league configurations

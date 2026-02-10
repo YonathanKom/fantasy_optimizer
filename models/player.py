@@ -35,7 +35,7 @@ class PlayerStats:
     @property
     def total_value(self) -> float:
         """Calculate total player value from z-scores."""
-        return sum(self.z_scores.values())
+        return sum(self.z_scores.values()) if self.z_scores else float("-inf")
     
     def to_dict(self) -> dict[str, float]:
         """Convert to dictionary for calculations."""
@@ -76,7 +76,7 @@ class Player:
     # Rankings
     yahoo_rank: Optional[int] = None
     ninecat_rank: Optional[int] = None
-    value_rank: Optional[int] = None
+    value_rank: Optional[float] = float("inf")
     
     # Playing time
     games_played: float = 0.0

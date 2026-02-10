@@ -140,7 +140,7 @@ class AddMoveEvaluator(BaseMoveEvaluator):
                 'Season_Diff': season_diff,
                 'Playoff_Deficiency': metrics['playoff_deficiency'],
                 'Season_Deficiency': metrics['season_deficiency'],
-                'Player_Value': fa.player_value
+                'Player_Value': fa.playoff_value
             })
         
         return moves
@@ -227,7 +227,7 @@ class DropMoveEvaluator(BaseMoveEvaluator):
                 'Playoff_Deficiency': metrics['playoff_deficiency'],
                 'Season_Deficiency': metrics['season_deficiency'],
                 'Position_Balanced': metrics['playoff_deficiency'] <= baseline['playoff_deficiency'],
-                'Player_Value': player.player_value
+                'Player_Value': player.playoff_value
             })
         
         return moves
@@ -372,7 +372,7 @@ class WaiverSwapEvaluator(BaseMoveEvaluator):
                         'Season_Diff': season_diff,
                         'Playoff_Deficiency': metrics['playoff_deficiency'],
                         'Season_Deficiency': metrics.get('season_deficiency', 0),
-                        'Value_Delta': add_player.player_value - drop_player.player_value
+                        'Value_Delta': add_player.playoff_value - drop_player.playoff_value
                     })
                 else:
                     dominance_cache.mark_failed(add_player)
@@ -532,7 +532,7 @@ class TradeEvaluator(BaseMoveEvaluator):
                         'Season_Diff': season_diff,
                         'Playoff_Deficiency': metrics['playoff_deficiency'],
                         'Season_Deficiency': metrics.get('season_deficiency', 0),
-                        'Value_Delta': opp_player.player_value - my_player.player_value
+                        'Value_Delta': opp_player.playoff_value - my_player.playoff_value
                     })
                 else:
                     dominance_cache.mark_failed(opp_player)

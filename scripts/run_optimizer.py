@@ -85,7 +85,7 @@ def load_projections(filepath: Path) -> pd.DataFrame:
     return df
 
 
-def create_player_stats(row: pd.Series) -> PlayerStats:
+def create_player_stats(row: pd.Series=pd.Series(dtype=float)) -> PlayerStats:
     """Extract stats and Z-scores from a row into PlayerStats."""
     stats = PlayerStats(
         three_pm=float(row.get('3PM', 0)),
@@ -156,7 +156,7 @@ def build_player_lookup(
             positions=positions,
             yahoo_rank=int(row['Yahoo_Rank']) if pd.notna(row.get('Yahoo_Rank')) else None,
             ninecat_rank=int(row['9Cat_Rank']) if pd.notna(row.get('9Cat_Rank')) else None,
-            value_rank=int(row['Rank']) if pd.notna(row.get('Rank')) else None,
+            value_rank=int(row['Rank']) if pd.notna(row.get('Rank')) else float("inf"),
             games_played=float(season_map.at[name_lower, 'GP']), # type: ignore
             minutes_per_game=float(row.get('MPG', 0)),
             games_until_end=float(season_map.at[name_lower, 'Games_Until_End']), # type: ignore
@@ -222,7 +222,7 @@ def build_roster_from_names(
         resolved = resolve_player_name(name, player_lookup, aliases)
         if resolved:
             players.append(player_lookup[resolved])
-        elif name not in ignore_missing:
+        elif ignore_missing and name not in ignore_missing:
             missing_players.append(name)
         else:
             players.append(Player(name=name, normalized_name=name))
@@ -256,7 +256,6 @@ def build_free_agent_pool(
     
     available_mask = (
         (~df['Player_Lower'].isin(taken_players)) &
-        (df['GP'] >= df['Games_Until_End'] * 65 / 82) &
         (df['Status'] != 'INJ')
     )
     
