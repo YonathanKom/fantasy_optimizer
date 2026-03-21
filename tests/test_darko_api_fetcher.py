@@ -2,9 +2,7 @@
 
 from __future__ import annotations
 
-import json
 from typing import Any
-from unittest.mock import MagicMock
 
 import pytest
 
@@ -78,14 +76,20 @@ _ALL_THREES_RAW: dict[str, Any] = {
 
 
 def _make_fetcher_with_raw(raw: dict[str, Any]) -> Any:
-    """Create a DARKOApiFetcher whose fetch_json returns *raw*."""
+    """Create a DARKOApiFetcher whose session returns *raw* as JSON bytes."""
+    import json as _json
+
     from services.data_fetchers.darko_api import DARKOApiFetcher
+    from tests.conftest import FakeResponse
+
+    class InlineSession:
+        def get(self, url: str, **kwargs: Any) -> FakeResponse:
+            return FakeResponse(_json.dumps(raw).encode())
 
     settings = AppSettings()
     fetcher = DARKOApiFetcher.__new__(DARKOApiFetcher)
     fetcher.settings = settings
-    fetcher.session = MagicMock()
-    fetcher.fetch_json = MagicMock(return_value=raw)  # type: ignore[method-assign]
+    fetcher.session = InlineSession()
     return fetcher
 
 
