@@ -68,10 +68,10 @@ def _calc_playoff_gp(
     playoff_weeks: tuple[int, ...],
 ) -> float:
     team = row.get("Team")
-    gp_remaining = row.get("GP", 0)
-    status = row.get("Status", "")
+    gp_remaining: float = float(row.get("GP", 0))
+    status: str = str(row.get("Status", ""))
     if pd.isna(team) or team not in team_schedule:
-        return 0
+        return 0.0
     schedule = team_schedule[team]
     games_during = sum(schedule.get(w, 0) for w in playoff_weeks)
     total_games = sum(schedule.values())
@@ -88,10 +88,10 @@ def _calc_season_gp(
     end_week: int,
 ) -> tuple[float, int]:
     team = row.get("Team")
-    gp_remaining = row.get("GP", 0)
-    status = row.get("Status", "")
+    gp_remaining: float = float(row.get("GP", 0))
+    status: str = str(row.get("Status", ""))
     if pd.isna(team) or team not in team_schedule:
-        return 0, 0
+        return 0.0, 0
     schedule = team_schedule[team]
     games_until = sum(v for w, v in schedule.items() if w <= end_week)
     games_after = sum(v for w, v in schedule.items() if w > end_week)

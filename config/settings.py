@@ -61,8 +61,6 @@ class AppSettings:
 
     # Pipeline settings
     season_start_date: date = field(default_factory=lambda: date(2025, 10, 20))
-    download_timeout: int = 300
-    headless_browser: bool = True
     mpg_source: MpgSource = MpgSource.FANTASYPROS
 
     def __post_init__(self) -> None:
