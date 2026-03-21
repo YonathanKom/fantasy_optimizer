@@ -1,7 +1,16 @@
 """Application-wide constants."""
 
 import os
+from enum import Enum
 from typing import Final
+
+
+class MpgSource(str, Enum):
+    """Source for minutes-per-game projections."""
+
+    FANTASYPROS = "fantasypros"
+    DARKO = "darko"
+
 
 # Basketball positions
 BASE_POSITIONS: Final[frozenset[str]] = frozenset({"PG", "SG", "SF", "PF", "C"})

@@ -11,6 +11,7 @@ from core.constants import (
     DEFAULT_USER_AGENT,
     IGNORED_MATCHES_FILE,
     MATCHUP_REPORT_FILE,
+    MpgSource,
     OUTPUT_FILE,
     SCHEDULE_FILE,
     YAHOO_FILE,
@@ -30,7 +31,7 @@ class AppSettings:
     fantrax_password: str = field(default_factory=lambda: os.getenv("FANTRAX_PASS", ""))
 
     # URLs
-    DARKO_URL: ClassVar[str] = "https://apanalytics.shinyapps.io/DARKO/"
+    DARKO_URL: ClassVar[str] = "https://www.darko.app/__data.json"
     FANTASYPROS_URL: ClassVar[str] = (
         "https://www.fantasypros.com/nba/projections/avg-ros-overall.php"
     )
@@ -62,6 +63,7 @@ class AppSettings:
     season_start_date: date = field(default_factory=lambda: date(2025, 10, 20))
     download_timeout: int = 300
     headless_browser: bool = True
+    mpg_source: MpgSource = MpgSource.FANTASYPROS
 
     def __post_init__(self) -> None:
         """Ensure data directory exists."""
