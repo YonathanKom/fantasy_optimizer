@@ -5,6 +5,7 @@ from pathlib import Path
 import pandas as pd
 
 from config.settings import AppSettings
+from core.constants import MpgSource
 from services.data_fetchers.darko import DARKODownloader
 from services.data_fetchers.fantasy_pros import FantasyProsMPGFetcher
 from services.data_fetchers.nba_schedule import NBAScheduleFetcher
@@ -17,6 +18,11 @@ from utils.file_io import save_csv
 from utils.logging_config import get_logger
 
 logger = get_logger(__name__)
+
+
+def _extract_darko_mpg(darko_df: pd.DataFrame) -> pd.DataFrame:
+    """Extract MPG from already-fetched DARKO DataFrame. No HTTP call."""
+    return darko_df[["Player_Clean", "MPG"]].copy()
 
 
 class DARKOPipeline:
@@ -65,7 +71,6 @@ class DARKOPipeline:
             # Phase 1: Fetch static data
             logger.info("\n[Phase 1] Fetching static data...")
             schedule_df = self._fetch_schedule()
-            mpg_df = self._fetch_mpg()
             ninecat_df = self._fetch_ninecat()
             yahoo_df = self._fetch_yahoo()
             espn_injuries_df = self._fetch_espn_injuries()
@@ -78,6 +83,9 @@ class DARKOPipeline:
             logger.info("\n[Phase 3] Loading DARKO data...")
             daily_df = pd.read_csv(daily_path)
             talent_df = pd.read_csv(talent_path)
+
+            # Phase 3b: Fetch MPG (after DARKO load for DARKO source)
+            mpg_df = self._fetch_mpg(daily_df)
 
             # Phase 4: Name resolution
             logger.info("\n[Phase 4] Resolving player names...")
@@ -121,8 +129,14 @@ class DARKOPipeline:
         fetcher = NBAScheduleFetcher(self.settings)
         return fetcher.fetch_and_save()
 
-    def _fetch_mpg(self) -> pd.DataFrame:
-        """Fetch MPG projections from FantasyPros."""
+    def _fetch_mpg(self, darko_df: pd.DataFrame) -> pd.DataFrame:
+        """Return MPG DataFrame from configured source."""
+        if self.settings.mpg_source == MpgSource.DARKO:
+            return _extract_darko_mpg(darko_df)
+        return self._fetch_fantasypros_mpg()
+
+    def _fetch_fantasypros_mpg(self) -> pd.DataFrame:
+        """Fetch MPG from FantasyPros (original behaviour)."""
         with FantasyProsMPGFetcher(self.settings) as fetcher:
             df = fetcher.fetch()
             df["Player_Clean"] = df["Player"].apply(self.name_resolver.normalize_name)
