@@ -1,7 +1,6 @@
 """Tests for data source merging."""
 
 import pandas as pd
-import pytest
 
 from core.pipeline_data import PipelineData
 from services.merger import merge_sources
@@ -32,10 +31,10 @@ def _darko() -> pd.DataFrame:
 
 
 def _data(**overrides: object) -> PipelineData:
-    base = dict(
-        yahoo=_yahoo(), mpg=_mpg(), darko=_darko(),
-        ninecat=pd.DataFrame(), injuries=pd.DataFrame(),
-    )
+    base: dict[str, object] = {
+        "yahoo": _yahoo(), "mpg": _mpg(), "darko": _darko(),
+        "ninecat": pd.DataFrame(), "injuries": pd.DataFrame(),
+    }
     base.update(overrides)
     return PipelineData(**base)  # type: ignore
 

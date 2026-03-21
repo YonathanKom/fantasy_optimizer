@@ -11,10 +11,10 @@ from core.constants import (
     DEFAULT_USER_AGENT,
     IGNORED_MATCHES_FILE,
     MATCHUP_REPORT_FILE,
-    MpgSource,
     OUTPUT_FILE,
     SCHEDULE_FILE,
     YAHOO_FILE,
+    MpgSource,
 )
 
 

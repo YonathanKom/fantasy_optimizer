@@ -1,7 +1,6 @@
 """Tests for playoff/season totals calculations."""
 
 import pandas as pd
-import pytest
 
 from services.totals import convert_to_totals
 
