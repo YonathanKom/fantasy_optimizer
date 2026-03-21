@@ -1,7 +1,6 @@
 """Tests for MPG source switching."""
 
 import pandas as pd
-import pytest
 
 from config.settings import AppSettings
 from core.constants import MpgSource
