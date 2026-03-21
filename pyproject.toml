@@ -76,6 +76,16 @@ module = [
 ]
 ignore_missing_imports = true
 
+[[tool.mypy.overrides]]
+module = [
+    "services.data_fetchers.darko_api",
+    "services.per_game",
+    "services.totals",
+    "services.merger",
+    "core.pipeline_data",
+]
+disallow_untyped_defs = true
+
 [tool.ruff]
 line-length = 88
 target-version = "py310"
