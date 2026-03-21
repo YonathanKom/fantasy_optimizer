@@ -1,7 +1,6 @@
 """Tests for per-game projection calculations."""
 
 import pandas as pd
-import pytest
 
 from services.per_game import calculate_per_game
 
