@@ -20,19 +20,15 @@ from core.constants import (
 @dataclass(frozen=True)
 class AppSettings:
     """Application-wide settings."""
-    
+
     # Directories
     base_dir: Path = field(default_factory=lambda: Path.cwd())
-    data_dir: Path = field(default_factory=lambda: Path.cwd() / 'data')
-    
+    data_dir: Path = field(default_factory=lambda: Path.cwd() / "data")
+
     # Authentication
-    fantrax_username: str = field(
-        default_factory=lambda: os.getenv("FANTRAX_USER", "")
-    )
-    fantrax_password: str = field(
-        default_factory=lambda: os.getenv("FANTRAX_PASS", "")
-    )
-    
+    fantrax_username: str = field(default_factory=lambda: os.getenv("FANTRAX_USER", ""))
+    fantrax_password: str = field(default_factory=lambda: os.getenv("FANTRAX_PASS", ""))
+
     # URLs
     DARKO_URL: ClassVar[str] = "https://apanalytics.shinyapps.io/DARKO/"
     FANTASYPROS_URL: ClassVar[str] = (
@@ -46,9 +42,12 @@ class AppSettings:
     NBA_SCHEDULE_URL: ClassVar[str] = (
         "https://cdn.nba.com/static/json/staticData/scheduleLeagueV2.json"
     )
-    NINECAT_API_URL: ClassVar[str] = "https://api.9cat.co.il/nba/players"
+    NINECAT_API_URL: ClassVar[str] = "https://api.9cat.co.il/sports/players"
     ESPN_INJURIES_URL: str = "https://www.espn.com/nba/injuries"
-    
+    NINECAT_INJURIES_URL: ClassVar[str] = (
+        "https://api.9cat.co.il/sports/players/injuries"
+    )
+
     # File paths
     alias_file: Path = field(default_factory=lambda: Path(ALIAS_FILE))
     ignored_matches_file: Path = field(
@@ -57,19 +56,17 @@ class AppSettings:
     yahoo_file: Path = field(default_factory=lambda: Path(YAHOO_FILE))
     schedule_file: Path = field(default_factory=lambda: Path(SCHEDULE_FILE))
     output_file: Path = field(default_factory=lambda: Path(OUTPUT_FILE))
-    matchup_report_file: Path = field(
-        default_factory=lambda: Path(MATCHUP_REPORT_FILE)
-    )
-    
+    matchup_report_file: Path = field(default_factory=lambda: Path(MATCHUP_REPORT_FILE))
+
     # Pipeline settings
     season_start_date: date = field(default_factory=lambda: date(2025, 10, 20))
     download_timeout: int = 300
     headless_browser: bool = True
-    
+
     def __post_init__(self) -> None:
         """Ensure data directory exists."""
         self.data_dir.mkdir(parents=True, exist_ok=True)
-    
+
     def get_http_headers(self) -> dict[str, str]:
         """Return standard HTTP headers for web requests."""
         return {
@@ -79,7 +76,7 @@ class AppSettings:
             "Accept": "application/json, text/plain, */*",
             "Accept-Language": "en-US,en;q=0.9",
         }
-    
+
     def resolve_path(self, path: Path | str) -> Path:
         """Resolve a path relative to data directory if not absolute."""
         path = Path(path)

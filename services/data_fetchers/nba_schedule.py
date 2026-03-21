@@ -62,8 +62,8 @@ class NBAScheduleFetcher(DataFrameFetcher):
         if not games:
             raise DataFetchError("No games found in schedule data")
         
-        schedule_counts: dict[tuple[str, int], int] = {}
-
+        schedule_games: list[dict] = []
+        team_game_counter: dict[str, int] = {}
         today = datetime.date.today()
         
         for date_entry in games:
@@ -98,20 +98,23 @@ class NBAScheduleFetcher(DataFrameFetcher):
                     continue
                 
                 for team in [home_team, away_team]:
-                    key = (team, week_number)
-                    schedule_counts[key] = schedule_counts.get(key, 0) + 1
+                    if team not in team_game_counter:
+                        team_game_counter[team] = 0
+                    team_game_counter[team] += 1
+                    
+                    schedule_games.append({
+                        'Team': team,
+                        'Week': week_number,
+                        'Game_Date': game_date,
+                        'Game_Number': team_game_counter[team]
+                    })
         
         # Convert to DataFrame
-        rows = [
-            {'Team': team, 'Week': week, 'Games_Count': count}
-            for (team, week), count in schedule_counts.items()
-        ]
-        
-        if not rows:
+        if not schedule_games:
             raise DataFetchError("No games processed from schedule")
         
-        df = pd.DataFrame(rows)
-        df = df.sort_values(['Week', 'Team']).reset_index(drop=True)
+        df = pd.DataFrame(schedule_games)
+        df = df.sort_values(['Team', 'Game_Date']).reset_index(drop=True)
         
         return df
     
