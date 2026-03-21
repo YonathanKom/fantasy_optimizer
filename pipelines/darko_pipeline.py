@@ -1,19 +1,18 @@
 """Main DARKO data pipeline orchestration."""
 
-from pathlib import Path
-
 import pandas as pd
 
 from config.settings import AppSettings
 from core.constants import MpgSource
-from services.data_fetchers.darko import DARKODownloader
+from core.pipeline_data import PipelineData
 from services.data_fetchers.fantasy_pros import FantasyProsMPGFetcher
 from services.data_fetchers.nba_schedule import NBAScheduleFetcher
 from services.data_fetchers.nine_cat import NineCatAPIFetcher
 from services.data_fetchers.nine_cat_injuries import NineCatInjuryFetcher
 from services.data_fetchers.yahoo import YahooFantasyScraper
+from services.merger import merge_sources
 from services.name_resolver import PlayerNameResolver
-from services.projection_calculator import ProjectionCalculator
+from services.per_game import calculate_per_game
 from utils.file_io import save_csv
 from utils.logging_config import get_logger
 
@@ -30,14 +29,15 @@ class DARKOPipeline:
     Orchestrates the complete data collection and projection pipeline.
 
     Workflow:
-    1. Fetch static data (schedule, MPG, positions, Yahoo roster)
-    2. Download DARKO projections via Selenium
-    3. Normalize and resolve player names
-    4. Merge data sources and calculate projections
-    5. Export results
+    1. Fetch DARKO projections via HTTP API
+    2. Fetch MPG (DARKO or FantasyPros source)
+    3. Fetch supporting data (schedule, ninecat, yahoo, injuries)
+    4. Normalize and resolve player names
+    5. Merge data sources and calculate projections
+    6. Export results
     """
 
-    def __init__(self, settings: AppSettings):
+    def __init__(self, settings: AppSettings) -> None:
         """
         Initialize pipeline.
 
@@ -48,7 +48,6 @@ class DARKOPipeline:
         self.name_resolver = PlayerNameResolver(
             settings.alias_file, settings.ignored_matches_file
         )
-        self.calculator = ProjectionCalculator(settings)
 
         logger.info("DARKO Pipeline initialized")
 
@@ -68,61 +67,72 @@ class DARKOPipeline:
         logger.info("=" * 60)
 
         try:
-            # Phase 1: Fetch static data
-            logger.info("\n[Phase 1] Fetching static data...")
-            schedule_df = self._fetch_schedule()
+            # Phase 1: Fetch DARKO first (needed for MPG dispatch)
+            logger.info("\n[Phase 1] Fetching DARKO projections...")
+            darko_df = self._fetch_darko()
+            darko_df["Player_Clean"] = darko_df["Player"].apply(
+                self.name_resolver.normalize_name
+            )
+
+            # Phase 2: MPG dispatch (may use darko_df)
+            logger.info("\n[Phase 2] Fetching MPG...")
+            mpg_df = self._fetch_mpg(darko_df)
+
+            # Phase 3-6: Remaining sources
+            logger.info("\n[Phase 3] Fetching supporting data...")
             ninecat_df = self._fetch_ninecat()
             yahoo_df = self._fetch_yahoo()
             espn_injuries_df = self._fetch_espn_injuries()
+            self._fetch_schedule()  # retained for side-effects (schedule cache)
 
-            # Phase 2: Download DARKO data
-            logger.info("\n[Phase 2] Downloading DARKO projections...")
-            daily_path, talent_path = self._download_darko()
-
-            # Phase 3: Load DARKO files
-            logger.info("\n[Phase 3] Loading DARKO data...")
-            daily_df = pd.read_csv(daily_path)
-            talent_df = pd.read_csv(talent_path)
-
-            # Phase 3b: Fetch MPG (after DARKO load for DARKO source)
-            mpg_df = self._fetch_mpg(daily_df)
-
-            # Phase 4: Name resolution
-            logger.info("\n[Phase 4] Resolving player names...")
+            # Phase 7: Name resolution
+            logger.info("\n[Phase 7] Resolving player names...")
             master_names = self._resolve_names(
-                yahoo_df, mpg_df, daily_df, talent_df, ninecat_df, espn_injuries_df
+                yahoo_df, darko_df, ninecat_df, espn_injuries_df
             )
+            if self.settings.mpg_source == MpgSource.FANTASYPROS:
+                self.name_resolver.resolve_mismatches(
+                    mpg_df, master_names, "FantasyPros"
+                )
 
-            # Phase 5: Calculate projections
-            logger.info("\n[Phase 5] Calculating projections...")
-            final_df = self.calculator.merge_data_sources(
-                yahoo_df, mpg_df, daily_df, talent_df, ninecat_df, espn_injuries_df
+            # Phase 8: Merge + calculate
+            logger.info("\n[Phase 8] Calculating projections...")
+            data = PipelineData(
+                yahoo=yahoo_df,
+                mpg=mpg_df,
+                darko=darko_df,
+                ninecat=ninecat_df,
+                injuries=espn_injuries_df,
             )
+            final_df = merge_sources(data)
+            calculate_per_game(final_df)
 
-            # Optional: Calculate Z-scores
             if calculate_z_scores:
                 from services.statistical_analyzer import StatisticalAnalyzer
 
                 analyzer = StatisticalAnalyzer()
                 final_df = analyzer.calculate_z_scores(final_df, num_teams)
 
-            # Phase 6: Export results
-            logger.info("\n[Phase 6] Exporting results...")
+            # Phase 9: Export
+            logger.info("\n[Phase 9] Exporting results...")
             self._export_results(final_df)
-
-            # Cleanup
-            self._cleanup_files(daily_path, talent_path)
 
             logger.info("\n" + "=" * 60)
             logger.info("✓ Pipeline complete!")
             logger.info(f"  {len(final_df)} players processed")
             logger.info("=" * 60)
-
             return final_df
 
         except Exception as e:
             logger.error(f"Pipeline failed: {e}", exc_info=True)
             raise
+
+    def _fetch_darko(self) -> pd.DataFrame:
+        """Fetch unified DARKO projections from darko.app API."""
+        from services.data_fetchers.darko_api import DARKOApiFetcher
+
+        with DARKOApiFetcher(self.settings) as fetcher:
+            return fetcher.fetch()
 
     def _fetch_schedule(self) -> pd.DataFrame:
         """Fetch NBA schedule."""
@@ -155,7 +165,6 @@ class DARKOPipeline:
         with YahooFantasyScraper(self.settings) as scraper:
             df = scraper.scrape_and_save()
 
-            # Prepare DataFrame
             df = df.rename(
                 columns={"name": "Player", "gp": "GP", "position": "Yahoo_Pos"}
             )
@@ -175,52 +184,25 @@ class DARKOPipeline:
                 )
             return df
 
-    def _download_darko(self) -> tuple[Path, Path]:
-        """Download DARKO projection files."""
-        downloader = DARKODownloader(self.settings)
-        return downloader.fetch()
-
     def _resolve_names(
         self,
         yahoo_df: pd.DataFrame,
-        mpg_df: pd.DataFrame,
-        daily_df: pd.DataFrame,
-        talent_df: pd.DataFrame,
+        darko_df: pd.DataFrame,
         ninecat_df: pd.DataFrame,
         espn_injuries_df: pd.DataFrame,
     ) -> set[str]:
-        """
-        Resolve player name discrepancies across data sources.
-
-        Returns:
-            Set of master (canonical) player names
-        """
-        # Master name set from Yahoo
+        """Resolve player name discrepancies across data sources."""
         master_names = set(yahoo_df["Player_Clean"].dropna().unique())
-
         logger.info(f"Master name list: {len(master_names)} players")
 
-        # Resolve each data source
+        self.name_resolver.resolve_mismatches(darko_df, master_names, "DARKO")
+
         if not ninecat_df.empty:
             self.name_resolver.resolve_mismatches(ninecat_df, master_names, "9CAT API")
-
         if not espn_injuries_df.empty:
             self.name_resolver.resolve_mismatches(
                 espn_injuries_df, master_names, "ESPN Injuries"
             )
-
-        if not mpg_df.empty:
-            self.name_resolver.resolve_mismatches(mpg_df, master_names, "FantasyPros")
-
-        # Process DARKO data
-        daily_df["Player_Clean"] = daily_df["Player"].apply(
-            self.name_resolver.normalize_name
-        )
-        talent_df["Player_Clean"] = talent_df["Player"].apply(
-            self.name_resolver.normalize_name
-        )
-
-        self.name_resolver.resolve_mismatches(daily_df, master_names, "DARKO Daily")
 
         return master_names
 
@@ -250,18 +232,13 @@ class DARKOPipeline:
             "TOV",
         ]
 
-        # Add Z-score columns if they exist
         z_cols = [col for col in df.columns if col.startswith("z")]
         if z_cols:
             output_columns.extend(z_cols + ["Player_Value", "Rank"])
 
-        # Filter to available columns
         available_cols = [c for c in output_columns if c in df.columns]
-
-        # Create results DataFrame
         results = df[available_cols].copy()
 
-        # Rename for clarity
         rename_map = {
             "team": "Team",
             "injury_status": "Status",
@@ -271,24 +248,10 @@ class DARKOPipeline:
         }
         results = results.rename(columns=rename_map)
 
-        # Round numeric columns
         numeric_cols = results.select_dtypes(include=["float64", "float32"]).columns
         results[numeric_cols] = results[numeric_cols].round(6)
         results.sort_values("Rank", inplace=True)
 
-        # Save
         save_csv(results, self.settings.output_file)
 
         logger.info(f"Results exported: {self.settings.output_file}")
-
-    def _cleanup_files(self, *files: Path) -> None:
-        """Remove temporary downloaded files."""
-        logger.info("Cleaning up temporary files...")
-
-        for filepath in files:
-            if filepath and filepath.exists():
-                try:
-                    filepath.unlink()
-                    logger.debug(f"Removed: {filepath.name}")
-                except Exception as e:
-                    logger.warning(f"Could not remove {filepath}: {e}")
